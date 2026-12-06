@@ -1,5 +1,5 @@
-const CACHE = '716-scorekeeper-v100';
-const ASSETS = ['./','./index.html','./app.js','./app.js?v=100','./league-data.js','./print-rosters.html','./report.html','./report.js','./report.js?v=100','./manifest.webmanifest','./icon.svg','./716-lacrosse-logo.png'];
+const CACHE = '716-scorekeeper-v101';
+const ASSETS = ['./','./index.html','./app.js','./app.js?v=101','./league-data.js','./print-rosters.html','./report.html','./report.js','./report.js?v=101','./manifest.webmanifest','./icon.svg','./716-lacrosse-logo.png'];
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(ASSETS)).then(() => self.skipWaiting()));
 });
