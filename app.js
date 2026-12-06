@@ -127,15 +127,56 @@ const undoLastEvent=async()=>{const g=active();if(!g||g.status==='final')return;
 $('eventList').onclick=async ev=>{const b=ev.target.closest('button[data-delete]');if(!b)return;const e=active().events.find(e=>e.id===b.dataset.delete);if(e&&active().status!=='final'&&confirm('Remove this event?')){e.deleted=true;e.dirty=true;e.version=(e.version||0)+1;await commit()}};
 $('captureStart').onclick=()=>{$('actualStart').value=new Date().toTimeString().slice(0,5)};
 function fillTeam(which,name){const t=LEAGUE_DATA.teams.find(x=>x.name===name);if(!t)return;$(which+'Name').value=t.name;$(which+'Color').value=t.color}
-// V20 schedule selector. Static/offline schedule; future Sheets refresh can replace this source.
-const v20Schedule=LEAGUE_DATA.schedule||[];
+// Use the last downloaded schedule, or the bundled schedule on first launch.
+function currentSchedule(){return state.schedule || LEAGUE_DATA.schedule || [];}
 function v20ScheduleLabel(s){const dt=new Date(s.date+'T12:00:00').toLocaleDateString('en-US',{month:'short',day:'numeric'});const time=prettyTime(s.start);return `${dt} · ${time} · ${s.team1&&s.team2?s.team1+' / '+s.team2:s.label||'Teams TBA'}`}
 function v20LoadSchedule(s){$('pregameRosterDialog').classList.add('hidden');if(!s)return; $('gameDate').value=s.date;$('scheduledStart').value=s.start;$('actualStart').value='';$('homeGoalie').value='';$('awayGoalie').value='';$('homeCaptain').value='';$('awayCaptain').value='';$('confirmHomeAway').checked=false;
 if(s.team1&&s.team2){fillTeam('home',s.team1);fillTeam('away',s.team2);$('presetNotice').textContent='Matchup loaded. Home and away are NOT confirmed; verify and check the confirmation box.'}
 else{$('homeName').value='';$('awayName').value='';$('presetNotice').textContent='Playoff slot loaded: '+(s.label||'teams to be announced')+'. Enter both confirmed teams and verify home/away before starting.'}
 v19Pad('homeGoalie',0);v19Pad('awayGoalie',1);pregameStatus()}
-$('scheduledGameSelect').innerHTML=v20Schedule.map(s=>`<option value="${s.id}">${escapeHTML(v20ScheduleLabel(s))}</option>`).join('');
-$('loadScheduledGame').onclick=()=>v20LoadSchedule(v20Schedule.find(s=>s.id===$('scheduledGameSelect').value));
+function renderSchedule(){
+  const select = $('scheduledGameSelect');
+  const selected = select.value;
+  const entries = currentSchedule();
+  select.replaceChildren(...entries.map(game => new Option(v20ScheduleLabel(game), game.id)));
+  if (entries.some(game => game.id === selected)) select.value = selected;
+  $('loadScheduledGame').disabled = entries.length === 0;
+  $('scheduleStatus').textContent = entries.length + ' games · ' +
+    (state.schedule ? 'Downloaded schedule available offline' : 'Bundled schedule');
+}
+$('loadScheduledGame').onclick=()=>v20LoadSchedule(currentSchedule().find(s=>s.id===$('scheduledGameSelect').value));
+$('refreshSchedule').onclick=async()=>{
+  const status = $('scheduleStatus');
+  const button = $('refreshSchedule');
+  if (!navigator.onLine || !state.syncUrl || !state.syncKey) {
+    status.textContent = 'Connect to Wi-Fi and save the Sheets connection settings first.';
+    return;
+  }
+  button.disabled = true;
+  status.textContent = 'Downloading schedule…';
+  try {
+    const response = await fetch(state.syncUrl, {
+      method: 'POST',
+      headers: {'Content-Type': 'text/plain;charset=utf-8'},
+      body: JSON.stringify({key: state.syncKey, action: 'readSchedule'}),
+      redirect: 'follow'
+    });
+    if (!response.ok) throw Error('HTTP ' + response.status);
+    const result = await response.json();
+    if (!result.ok || !Array.isArray(result.schedule)) {
+      throw Error(result.error || 'The server did not return a schedule.');
+    }
+    const previous = state.schedule;
+    state.schedule = result.schedule;
+    try { await persist(); }
+    catch (error) { state.schedule = previous; throw error; }
+    renderSchedule();
+  } catch (error) {
+    status.textContent = 'Schedule refresh failed: ' + error.message;
+  } finally {
+    button.disabled = false;
+  }
+};
 $('clearScheduledGame').onclick=()=>{$('gameDate').value=new Date().toLocaleDateString('en-CA');$('scheduledStart').value='';$('actualStart').value='';['homeName','awayName','homeGoalie','awayGoalie','homeCaptain','awayCaptain'].forEach(id=>$(id).value='');$('confirmHomeAway').checked=false;$('presetNotice').textContent='Manual setup: enter both teams, then confirm home/away.';v19Pad('homeGoalie',0);v19Pad('awayGoalie',1);pregameStatus()};
 $('homeName').addEventListener('change',()=>{$('confirmHomeAway').checked=false;v19Pad('homeGoalie',0)});$('awayName').addEventListener('change',()=>{$('confirmHomeAway').checked=false;v19Pad('awayGoalie',1)});
 $('swapTeams').onclick=()=>{$('pregameRosterDialog').classList.add('hidden');$('confirmHomeAway').checked=false;const hn=$('homeName').value,hc=$('homeColor').value,hg=$('homeGoalie').value,hcap=$('homeCaptain').value;$('homeName').value=$('awayName').value;$('homeColor').value=$('awayColor').value;$('awayName').value=hn;$('awayColor').value=hc;$('homeGoalie').value=$('awayGoalie').value;$('awayGoalie').value=hg;$('homeCaptain').value=$('awayCaptain').value;$('awayCaptain').value=hcap;v19Pad('homeGoalie',0);v19Pad('awayGoalie',1);pregameStatus()};
@@ -194,7 +235,7 @@ async function refreshMasterRosters(){
 $('refreshRosters').onclick=refreshMasterRosters;$('saveSync').onclick=async()=>{state.syncUrl=$('syncUrl').value.trim();state.syncKey=$('syncKey').value.trim();await persist();$('notice').textContent='Sync settings saved locally (not yet verified)';status()};$('syncNow').onclick=async()=>{await sync(true)};
 $('exportBtn').onclick=()=>{const blob=new Blob([JSON.stringify({exportedAt:new Date().toISOString(),games:state.games},null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='lacrosse-backup-'+new Date().toISOString().slice(0,10)+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),3000)};
 window.addEventListener('online',()=>{status();sync()});window.addEventListener('offline',status);document.addEventListener('visibilitychange',()=>{if(!document.hidden)sync()});
-(async()=>{try{db=await openDB();state=await readState();initRosters();$('gameDate').value=new Date().toLocaleDateString('en-CA');$('syncUrl').value=state.syncUrl;$('syncKey').value=state.syncKey;render();if('serviceWorker'in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{});sync()}catch(e){document.body.insertAdjacentHTML('afterbegin','<p class="error">Local storage unavailable: '+escapeHTML(e.message)+'. Do not score a live game.</p>')}})();
+(async()=>{try{db=await openDB();state=await readState();initRosters();renderSchedule();$('gameDate').value=new Date().toLocaleDateString('en-CA');$('syncUrl').value=state.syncUrl;$('syncKey').value=state.syncKey;render();if('serviceWorker'in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{});sync()}catch(e){document.body.insertAdjacentHTML('afterbegin','<p class="error">Local storage unavailable: '+escapeHTML(e.message)+'. Do not score a live game.</p>')}})();
 
 // V5 audit and finalization. All changes are persisted in IndexedDB before any network attempt.
 let editingId=null;
