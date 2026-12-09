@@ -24,6 +24,15 @@ const ordered=arr=>arr.slice().sort((a,b)=>(Number(a.quarter)||0)-(Number(b.quar
 const count=(ev,type,t,q)=>ev.filter(e=>e.type===type&&e.team===t&&(q==null||e.quarter===q)).length;
 function tbl(headers,rows,cls=''){return `<table class="${cls}"><thead><tr>${headers.map(h=>`<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.length?rows.map(r=>`<tr>${r.map(v=>`<td>${esc(v)}</td>`).join('')}</tr>`).join(''):`<tr><td colspan="${headers.length}" class="empty">No entries</td></tr>`}</tbody></table>`}
 const jersey=n=>n==null||String(n).trim()===''?'—':'#'+String(n);
+function captainLabel(data, game, side) {
+ const team = side === 0 ? game.home : game.away;
+ const number = String(team.captain ?? '').trim();
+ if (!number) return 'Captain: Not recorded';
+ const captain = player(data, game, side, null, number);
+ const captainName = properName(captain?.name);
+ return 'Captain: ' + jersey(number) + (captainName ? ' ' + captainName : '');
+}
+
 function playerRows(data,g,ev,t){
  const rs=roster(data,g,t),att=g.attendance?.[teamKey(g,t)]||g.attendance?.[(t===0?g.home:g.away).id]||{};
  const dressed=rs.filter(r=>att[r.id]!==false);
@@ -44,7 +53,7 @@ function goalieRows(data,g,ev,t){const rs=roster(data,g,t),att=g.attendance?.[te
 function build(data,g){const ev=events(g),goals=ordered(ev.filter(e=>e.type==='goal')),pen=ordered(ev.filter(e=>e.type==='penalty'));const totals=[0,1].map(t=>count(ev,'goal',t));const short=t=>abbrev(g,t);let running=[0,0];const scoreRows=goals.map(e=>{running[e.team]++;return [e.quarter,elapsed(e),short(e.team),jersey(e.scorer),e.assist?jersey(e.assist):'—',running[0]+'–'+running[1]]});const penRows=pen.map(e=>[e.quarter,elapsed(e),short(e.team),jersey(e.player),e.infraction||'Other',Number(e.duration)||1]);const quarterRows=[0,1].map(t=>[name(g,t),...[1,2,3,4].map(q=>count(ev,'goal',t,q)),totals[t]]);const refs=(g.referees||[]).filter(Boolean);const status=g.status==='final'?'FINAL':'LIVE / UNOFFICIAL';document.title=`716 Lacrosse — ${name(g,0)} vs ${name(g,1)} — ${g.date||''}`;document.getElementById('report').innerHTML=`
 <div class="mast"><img src="716-lacrosse-logo.png" alt="716 Lacrosse"/><div class="identity"><h1>716 LACROSSE</h1><b>GAME SHEET</b><div>${esc(displayGameDateTime(g.date,g.scheduledStart))}</div><div>${esc(name(g,0))} vs. ${esc(name(g,1))}</div></div><section class="quarter-box"><h2>FINAL SCORE · SCORING BY QUARTER</h2>${tbl(['TEAM','Q1','Q2','Q3','Q4','FINAL'],quarterRows)}<div class="officials"><b>OFFICIALS</b> &nbsp; ${refs.length?refs.map(esc).join(' · '):'Not recorded'} <span class="status">${esc(status)}</span></div></section></div>
 <div class="columns summaries"><section><h2>SCORING SUMMARY</h2>${tbl(['Q','TIME','TEAM','SCORED BY','ASSIST','H–A'],scoreRows)}</section><section><h2>PENALTY SUMMARY</h2>${tbl(['Q','TIME','TEAM','PLAYER','OFFENCE','MIN'],penRows)}<div class="small right">Penalties: ${pen.length} · Minutes: ${pen.reduce((n,e)=>n+(Number(e.duration)||1),0)}</div></section></div>
-<div class="columns rosters">${[0,1].map(t=>`<section><h2>${esc(name(g,t).toUpperCase())} ROSTER</h2>${tbl(['#','NAME','G','A','PTS','PIM'],playerRows(data,g,ev,t))}</section>`).join('')}</div>
+<div class="columns rosters">${[0,1].map(t=>`<section><h2>${esc(name(g,t).toUpperCase())} ROSTER <span class="captain-label">${esc(captainLabel(data,g,t))}</span></h2>${tbl(['#','NAME','G','A','PTS','PIM'],playerRows(data,g,ev,t))}</section>`).join('')}</div>
 <div class="columns goalies">${[0,1].map(t=>`<section><h2>${esc(name(g,t).toUpperCase())} GOALIES</h2>${tbl(['#','NAME','SV1','SV2','SV3','SV4','SV','GA','SV%'],goalieRows(data,g,ev,t))}</section>`).join('')}</div>
-<div class="small foot">Report v1.0.1 · Times show elapsed minutes (′) within each 12-minute quarter. Roster lists dressed players, including those with no recorded statistics. Goalie goals against require a recorded goalie assignment. ${g.status==='final'?'Finalized game.':'In-progress report — not final.'}</div>`}
+<div class="small foot">Report v1.0.3 · Times show elapsed minutes (′) within each 12-minute quarter. Roster lists dressed players, including those with no recorded statistics. Goalie goals against require a recorded goalie assignment. ${g.status==='final'?'Finalized game.':'In-progress report — not final.'}</div>`}
 (async()=>{try{const id=new URLSearchParams(location.search).get('game');if(!id)throw Error('No game selected');const db=await new Promise((resolve,reject)=>{const r=indexedDB.open('716-scorekeeper-v1',1);r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);r.onupgradeneeded=()=>reject(Error('No scoring database found'))});const data=await new Promise((resolve,reject)=>{const r=db.transaction('state').objectStore('state').get('app');r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)});const game=data?.games?.find(g=>g.id===id);if(!game)throw Error('Game not found in this device’s saved games');build(data,game)}catch(e){document.getElementById('report').textContent='Unable to load report: '+e.message}})();
