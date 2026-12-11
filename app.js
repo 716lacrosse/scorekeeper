@@ -32,7 +32,7 @@ function validJersey(v,optional=false){return optional&&v===''||/^\d+$/.test(v)}
 function markMeta(g,action,before,after){auditLog(g,action,before,after)}
 function status(){const last=$('lastSync');if(last)last.textContent=state.lastSyncAt?'Last confirmed sync: '+new Date(state.lastSyncAt).toLocaleString():'No confirmed Google Sheets sync yet.';const count=state.games.reduce((n,g)=>n+(g.importHold?0:g.events.filter(e=>e.dirty).length+(g.metaDirty?1:0)),0);$('syncStatus').textContent=!navigator.onLine?`Offline · ${count} pending`:count?`${count} awaiting sync`:'Saved locally ✓';$('syncStatus').title='Local entries remain available offline'}
 function show(view){['score','setup','events','summary','history','review'].forEach(n=>{$(n+'View').classList.toggle('hidden',n!==view);(($(n+'Tab'))&&$(n+'Tab').classList.toggle('secondary',n!==view))});render()}
-function render(){const g=active();$('scoreView').querySelectorAll('button').forEach(b=>{if(['undoBtn','nextQ','prevQ'].includes(b.id))return});$('gameLabel').textContent=g?`${g.home.name} vs ${g.away.name}${g.scheduledStart?' · '+prettyTime(g.scheduledStart):''}`:'Create a game in Game Setup';$('quarterLabel').textContent=`Q${g?.quarter||1}`;$('quarterText').textContent=`Quarter ${g?.quarter||1}`;$('prevQ').disabled=!g||g.quarter===1;$('nextQ').disabled=!g||g.quarter===4;$('undoBtn').disabled=$('undoReviewBtn').disabled=!g||g.status==='final'||!events(g).length;$('gameStatus').textContent=g?.status==='final'?'Final':g?.status==='review'?'Pending review':'In progress';$('reviewBtn').disabled=!g;
+function render(){const g=active();$('scoreView').querySelectorAll('button').forEach(b=>{if(['undoBtn','nextQ','prevQ'].includes(b.id))return});$('gameLabel').textContent=g?`${g.home.name} vs ${g.away.name}${g.scheduledStart?' · '+prettyTime(g.scheduledStart):''}`:'Create a game in Game Setup';$('quarterLabel').textContent=`Q${g?.quarter||1}`;$('quarterText').textContent=`Quarter ${g?.quarter||1}`;$('prevQ').disabled=!g||g.quarter===1;$('nextQ').disabled=!g||g.quarter===4;$('undoBtn').disabled=$('undoReviewBtn').disabled=!g||g.status==='final'||!events(g).length;$('gameStatus').textContent=g?.status==='final'?'Final':g?.status==='review'?'Pending review':'In progress';$('reviewBtn').disabled=!g;$('scoreNotes').disabled=!g;
 $('teamCards').innerHTML=g?[0,1].map(t=>{const team=t?g.away:g.home,tot=totals(g,t);return `<div class="team" style="--tc:${team.color}"><b>${escapeHTML(team.name)}</b><div class="score">${tot.goals}</div><button data-action="goal" data-team="${t}" ${g.status==='final'?'disabled':''}>+ Goal</button><small>ACTIVE GOALIE #${escapeHTML(currentGoalie(g,t)||'NOT SET')}</small><button class="secondary" data-action="change_goalie" data-team="${t}" ${g.status==='final'?'disabled':''}>Change Goalie</button><small>GOALIE SAVES</small><div class="stat">${tot.saves}</div><button class="secondary" data-action="save" data-team="${t}" ${g.status==='final'?'disabled':''}>+1 Save</button><small>Penalties: ${tot.penalties}</small><button class="secondary" data-action="penalty" data-team="${t}" ${g.status==='final'?'disabled':''}>+ Penalty</button></div>`}).join(''):'<p>Set up your first game to begin.</p>';
 $('quarterScores').innerHTML=[1,2,3,4].map(q=>`<div class="${g?.quarter===q?'active':''}"><small>Q${q}</small><br><b>${g?events(g).filter(e=>e.type==='goal'&&e.quarter===q&&e.team===0).length:0}–${g?events(g).filter(e=>e.type==='goal'&&e.quarter===q&&e.team===1).length:0}</b></div>`).join('');
 const visibleEvents=g?events(g).filter(e=>($('eventFilter').value==='all'||e.type===$('eventFilter').value)&&($('eventTeamFilter').value==='all'||e.team===Number($('eventTeamFilter').value))):[]; $('eventCount').textContent=g?`${visibleEvents.length} matching events of ${events(g).length} saved · showing newest 40`:'No active game'; $('eventList').innerHTML=g?visibleEvents.slice().reverse().slice(0,40).map(e=>`<div class="event"><div class="between"><span>${e.type==='goal'?'🥍 Goal':e.type==='save'?'🧤 Save':e.type==='goalie_change'?'🔁 Goalie change':'🚩 Penalty'} · ${escapeHTML((e.team?g.away:g.home).name)} · Q${e.quarter}${e.remaining!==null?' · '+escapeHTML(e.remaining):''}</span><button class="secondary" data-delete="${e.id}" ${g.status==='final'?'disabled':''}>Remove</button></div><small>${e.type==='goal'?`#${escapeHTML(e.scorer)}${e.assist?' · Assist #'+escapeHTML(e.assist):' · Unassisted'} · ${e.goalType} · ${e.minute}'`:e.type==='penalty'?`#${escapeHTML(e.player)} · ${escapeHTML(e.infraction)} · ${e.duration||1} min · ${e.minute}'`:e.type==='goalie_change'?`New goalie #${escapeHTML(e.goalie)}`:`Goalie #${escapeHTML(e.goalie||'Unassigned')} save`}</small></div>`).join('')||'<small>No events yet.</small>':'<small>No active game.</small>';
@@ -71,7 +71,7 @@ function mergeServerRosters(rows){
   }
   return {added,updated,received:Array.isArray(rows)?rows.length:0};
 }
-async function sync(force=false){if(syncing){if(force)$('notice').textContent='Sync already running; please wait.';return}if(!navigator.onLine){if(force)$('notice').textContent='Offline: sync will resume when connected.';return}if(!state.syncUrl||!state.syncKey){if(force)$('notice').textContent='Enter and save the Apps Script URL and sync key first.';return}syncing=true;if(force)$('notice').textContent='Contacting Google Sheets…';try{if(!state.confirmedRosterIds)state.confirmedRosterIds=[];const rosterBatch=localRosterAdditions();const games=state.games.filter(g=>!g.importHold&&(g.metaDirty||g.events.some(e=>e.dirty)));if(!games.length){if(force)$('notice').textContent='No game to sync. Start or open a game first.';return}for(const g of games){const batch=g.events.filter(e=>e.dirty),snapshot=batch.map(e=>({id:e.id,version:e.version||0})),gameVersion=g.version||0;const payload={key:state.syncKey,game:{id:g.id,date:g.date,home:g.home,away:g.away,startingGoalieIds:[0,1].map(t=>playerId(g,t,startingGoalie(g,t))),quarter:g.quarter,status:g.status||'in_progress',verifiedHome:g.verifiedHome,verifiedAway:g.verifiedAway,finalizedAt:g.finalizedAt||'',audit:g.audit||[],scheduledStart:g.scheduledStart||'',actualStart:g.actualStart||'',referees:g.referees||[]},events:batch,rosterUpdates:rosterBatch,attendance:g.attendance||{},gameRosters:g.rosterSnapshot||null,rosterCorrection:g.rosterCorrection===true,includeRosters:force};const response=await fetch(state.syncUrl,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(payload),redirect:'follow'});if(!response.ok)throw Error('HTTP '+response.status);const result=await response.json();if(!result.ok)throw Error(result.error||'Sync rejected');if(!Array.isArray(result.rosterConfirmed))throw Error('Apps Script is not V12.1 yet; roster confirmation missing. Update deployment first.');const confirmed=new Set(result.rosterConfirmed);for(const r of rosterBatch){if(!confirmed.has(r.id))throw Error('Player '+r.name+' was not confirmed in Rosters');if(!state.confirmedRosterIds.includes(r.id))state.confirmedRosterIds.push(r.id);const live=(state.rosters[r.teamId]||[]).find(x=>x.id===r.id);if(live)live.dirty=false}const sent=new Map(snapshot.map(e=>[e.id,e.version]));for(const e of g.events){if(sent.has(e.id)&&sent.get(e.id)===(e.version||0))e.dirty=false}if((g.version||0)===gameVersion)g.metaDirty=false;const rosterResult=mergeServerRosters(result.masterRosters);state.lastSyncAt=new Date().toISOString();await persist();if(force)$('notice').textContent='Server confirmed sync: '+rosterBatch.length+' player additions verified in Rosters; '+rosterResult.received+' master roster records received; '+rosterResult.updated+' existing players updated; '+rosterResult.added+' new players added.'}}catch(e){$('notice').textContent='Sync pending: '+e.message}finally{syncing=false;status()}}
+async function sync(force=false){if(syncing){if(force)$('notice').textContent='Sync already running; please wait.';return}if(!navigator.onLine){if(force)$('notice').textContent='Offline: sync will resume when connected.';return}if(!state.syncUrl||!state.syncKey){if(force)$('notice').textContent='Enter and save the Apps Script URL and sync key first.';return}syncing=true;if(force)$('notice').textContent='Contacting Google Sheets…';try{if(!state.confirmedRosterIds)state.confirmedRosterIds=[];const rosterBatch=localRosterAdditions();const games=state.games.filter(g=>!g.importHold&&(g.metaDirty||g.events.some(e=>e.dirty)));if(!games.length){if(force)$('notice').textContent='No game to sync. Start or open a game first.';return}for(const g of games){const batch=g.events.filter(e=>e.dirty),snapshot=batch.map(e=>({id:e.id,version:e.version||0})),gameVersion=g.version||0;const payload={key:state.syncKey,game:{id:g.id,date:g.date,home:g.home,away:g.away,startingGoalieIds:[0,1].map(t=>playerId(g,t,startingGoalie(g,t))),quarter:g.quarter,status:g.status||'in_progress',verifiedHome:g.verifiedHome,verifiedAway:g.verifiedAway,finalizedAt:g.finalizedAt||'',audit:g.audit||[],scheduledStart:g.scheduledStart||'',actualStart:g.actualStart||'',referees:g.referees||[],gameNotes:g.gameNotes},events:batch,rosterUpdates:rosterBatch,attendance:g.attendance||{},gameRosters:g.rosterSnapshot||null,rosterCorrection:g.rosterCorrection===true,includeRosters:force};const response=await fetch(state.syncUrl,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(payload),redirect:'follow'});if(!response.ok)throw Error('HTTP '+response.status);const result=await response.json();if(!result.ok)throw Error(result.error||'Sync rejected');verifyNotesSync(payload,result);if(!Array.isArray(result.rosterConfirmed))throw Error('Apps Script is not V12.1 yet; roster confirmation missing. Update deployment first.');const confirmed=new Set(result.rosterConfirmed);for(const r of rosterBatch){if(!confirmed.has(r.id))throw Error('Player '+r.name+' was not confirmed in Rosters');if(!state.confirmedRosterIds.includes(r.id))state.confirmedRosterIds.push(r.id);const live=(state.rosters[r.teamId]||[]).find(x=>x.id===r.id);if(live)live.dirty=false}const sent=new Map(snapshot.map(e=>[e.id,e.version]));for(const e of g.events){if(sent.has(e.id)&&sent.get(e.id)===(e.version||0))e.dirty=false}if((g.version||0)===gameVersion)g.metaDirty=false;const rosterResult=mergeServerRosters(result.masterRosters);state.lastSyncAt=new Date().toISOString();await persist();if(force)$('notice').textContent='Server confirmed sync: '+rosterBatch.length+' player additions verified in Rosters; '+rosterResult.received+' master roster records received; '+rosterResult.updated+' existing players updated; '+rosterResult.added+' new players added.'}}catch(e){$('notice').textContent='Sync pending: '+e.message}finally{syncing=false;status()}}
 // V18: explicitly restore one complete saved game, including previously synced events.
 // This never edits the local game or its sync/dirty flags. The server upserts by game/event ID.
 async function resyncSavedGame(gameId){
@@ -85,11 +85,12 @@ async function resyncSavedGame(gameId){
   const btn=document.querySelector('button[data-resync="'+CSS.escape(gameId)+'"]');
   if(btn){btn.disabled=true;btn.textContent='Resyncing…'}
   try{
-    const payload={key:state.syncKey,game:{id:g.id,date:g.date,home:g.home,away:g.away,startingGoalieIds:[0,1].map(t=>playerId(g,t,startingGoalie(g,t))),quarter:g.quarter,status:g.status||'in_progress',verifiedHome:g.verifiedHome,verifiedAway:g.verifiedAway,finalizedAt:g.finalizedAt||'',audit:g.audit||[],scheduledStart:g.scheduledStart||'',actualStart:g.actualStart||'',referees:g.referees||[]},events:g.events,rosterUpdates:[],attendance:g.attendance||{},gameRosters:g.rosterSnapshot||null,rosterCorrection:g.rosterCorrection===true,includeRosters:false};
+    const payload={key:state.syncKey,game:{id:g.id,date:g.date,home:g.home,away:g.away,startingGoalieIds:[0,1].map(t=>playerId(g,t,startingGoalie(g,t))),quarter:g.quarter,status:g.status||'in_progress',verifiedHome:g.verifiedHome,verifiedAway:g.verifiedAway,finalizedAt:g.finalizedAt||'',audit:g.audit||[],scheduledStart:g.scheduledStart||'',actualStart:g.actualStart||'',referees:g.referees||[],gameNotes:g.gameNotes},events:g.events,rosterUpdates:[],attendance:g.attendance||{},gameRosters:g.rosterSnapshot||null,rosterCorrection:g.rosterCorrection===true,includeRosters:false};
     const response=await fetch(state.syncUrl,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(payload),redirect:'follow'});
     if(!response.ok)throw Error('HTTP '+response.status);
     const result=await response.json();
     if(!result.ok)throw Error(result.error||'Google Sheets rejected the upload');
+    verifyNotesSync(payload,result);
     if(Number(result.received)!==g.events.length)throw Error('Unexpected event confirmation from server');
     delete g.importHold;g.metaDirty=false;g.events.forEach(e=>e.dirty=false);state.lastSyncAt=new Date().toISOString();await persist();
     $('notice').textContent='Saved game restored: '+result.received+' events sent for '+g.home.name+' vs '+g.away.name+'. Check Games, Events and Game_Attendance in Google Sheets.';
@@ -373,3 +374,98 @@ $('importFile').onchange=async()=>{
   render();alert($('importNotice').textContent);
  }catch(err){$('importNotice').textContent='Import failed: '+err.message;alert($('importNotice').textContent);}
 };
+
+// Notes live on the game record and use the same IndexedDB store as events.
+let notesGame = null;
+let notesSave = null;
+let notesChanged = false;
+let notesSaveFailed = false;
+
+function verifyNotesSync(payload, result) {
+ if (typeof payload.game.gameNotes === 'string' && result.notesSaved !== true) {
+  throw Error('Google Sheets did not confirm Game Notes. Update the Apps Script deployment.');
+ }
+}
+
+function openGameNotes() {
+ const game = active();
+ if (!game) return;
+ notesGame = game;
+ notesSave = null;
+ notesChanged = false;
+ notesSaveFailed = false;
+ const text = $('gameNotesText');
+ const print = $('printGameNotes');
+ const editable = game.status !== 'final';
+ text.value = game.gameNotes || '';
+ text.readOnly = !editable;
+ print.checked = game.printGameNotes === true;
+ print.disabled = !editable;
+ $('gameNotesStatus').textContent = editable ? 'Changes save on this device as you type.' : 'Finalized game. Reopen for corrections to edit notes.';
+ $('gameNotesDialog').showModal();
+ if (editable) {
+  text.focus();
+  text.setSelectionRange(text.value.length, text.value.length);
+ }
+}
+
+function persistGameNotes() {
+ $('gameNotesStatus').textContent = 'Saving…';
+ const attempt = persist().then(() => true, () => false);
+ notesSave = attempt;
+ attempt.then(saved => {
+  if (notesSave !== attempt) return;
+  notesSaveFailed = !saved;
+  $('gameNotesStatus').textContent = saved ? 'Saved on this device.' : 'Could not save. Tap Done to retry.';
+ });
+ return attempt;
+}
+
+function updateGameNotes() {
+ if (!notesGame || notesGame.status === 'final') return;
+ const text = $('gameNotesText').value;
+ const print = $('printGameNotes').checked;
+ if ((notesGame.gameNotes || '') === text && (notesGame.printGameNotes === true) === print) return;
+ // Creating a print preference alone does not send an empty note to Sheets.
+ if ((notesGame.gameNotes || '') !== text) {
+  notesGame.gameNotes = text;
+  notesGame.version = (notesGame.version || 0) + 1;
+  notesGame.metaDirty = true;
+ }
+ notesGame.printGameNotes = print;
+ notesChanged = true;
+ persistGameNotes();
+}
+
+async function closeGameNotes() {
+ const done = $('doneGameNotes');
+ if (done.disabled) return;
+ done.disabled = true;
+ try {
+  if (notesSaveFailed) persistGameNotes();
+  // Wait for the latest write if more input arrives while a save is pending.
+  let saved = true;
+  let attempt;
+  do {
+   attempt = notesSave;
+   saved = !attempt || await attempt;
+  } while (attempt !== notesSave);
+  if (!saved) return;
+  $('gameNotesDialog').close();
+  if (notesChanged) {
+   status();
+   if (navigator.onLine && !syncing && notesGame?.metaDirty) sync().catch(() => {});
+  }
+  notesGame = null;
+ } finally {
+  done.disabled = false;
+ }
+}
+
+$('scoreNotes').onclick = $('reviewNotes').onclick = openGameNotes;
+$('gameNotesText').oninput = $('printGameNotes').onchange = updateGameNotes;
+$('doneGameNotes').onclick = closeGameNotes;
+$('gameNotesDialog').addEventListener('cancel', event => {
+ event.preventDefault();
+ closeGameNotes();
+});
