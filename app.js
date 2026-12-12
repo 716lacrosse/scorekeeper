@@ -374,7 +374,65 @@ function correctionGoalie(g,t,id,first,last){
  for(const e of affected){if(e.type==='save'){e.goalie=String(r.jersey);e.goalieId=id;}else{e.goalieAgainst=String(r.jersey);e.goalieAgainstId=id;}e.dirty=true;e.version=(e.version||0)+1;}
  auditLog(g,'correct_goalie_quarters',before,{team:t,id,first,last,eventIds:affected.map(e=>e.id)});return affected.length;
 }
-$('correctionBtn').onclick=()=>{const g=active();if(!g||g.status==='final'){alert('Reopen for corrections first.');return;}const t=Number(prompt('Team: 1 = '+g.home.name+', 2 = '+g.away.name));if(![1,2].includes(t))return;const mode=prompt('Enter MOVE, REMOVE or GOALIE');if(!mode)return;const team=t-1;const rs=roster(g,team).filter(r=>mode.toUpperCase()==='GOALIE'?gameAttendance(g,team)[r.id]!==false:['borrow','guest'].includes(r.assignment));const n=prompt('Enter jersey number:\n'+rs.map(r=>r.jersey+' '+r.name).join('\n'));if(n===null)return;const r=rs.find(x=>String(x.jersey)===n.trim());if(!r){alert('Player not found.');return;} (async()=>{try{if(mode.toUpperCase()==='GOALIE'){const first=Number(prompt('First quarter (1–4)')),last=Number(prompt('Last quarter (1–4)'));if(![1,2,3,4].includes(first)||![1,2,3,4].includes(last)||first>last){alert('Invalid quarter range.');return;}if(!confirm('Reassign all saves and goals against in Q'+first+'–Q'+last+' to '+r.name+'? Scores will not change.'))return;correctionGoalie(g,team,r.id,first,last);}else if(['MOVE','REMOVE'].includes(mode.toUpperCase())){if(!confirm(mode+' '+r.name+' for this game only?'))return;correctionRoster(g,team,r.id,mode.toUpperCase()==='MOVE'?1-team:null);}else return;await persist();render();renderReview();alert('Correction saved locally. Review summary and finalize again before syncing.');}catch(e){alert(e.message);}})();};
+function correctStartingGoalie(g, side, player) {
+ const key = side === 0 ? 'home' : 'away';
+ const team = g[key];
+ const previousJersey = startingGoalie(g, side);
+ const nextJersey = String(player.jersey);
+ const previousId = playerId(g, side, previousJersey);
+ const attendance = gameAttendance(g, side);
+ if (g.status === 'final' || attendance[player.id] === false) throw Error('Reopen the game and select a dressed goalie.');
+ if (previousId === player.id || previousJersey === nextJersey) throw Error('That player is already the starting goalie.');
+ const revised = {...g, [key]: {...team, goalie: nextJersey}};
+ const canMarkAbsent = previousId && attendance[previousId] !== false &&
+  String(team.captain || '') !== previousJersey &&
+  !attendanceParticipation(revised, side, previousId);
+ if (!confirm('Set ' + team.name + '’s starting goalie to #' + nextJersey + ' ' + player.name + '?')) return false;
+ const markAbsent = canMarkAbsent && confirm('Mark the previous starter, #' + previousJersey + ', absent for this game? Choose OK only if they never played.');
+ const before = {team: side, jersey: previousJersey, playerId: previousId, playing: attendance[previousId]};
+ team.goalie = nextJersey;
+ if (markAbsent) attendance[previousId] = false;
+ auditLog(g, 'correct_starting_goalie', before, {team: side, jersey: nextJersey, playerId: player.id, previousStarterMarkedAbsent: Boolean(markAbsent)});
+ if (previousId && attendance[previousId] !== false && !canMarkAbsent) {
+  alert('Starting goalie updated. The prior starter still has a captain assignment or recorded participation. Review those entries before marking them absent.');
+ }
+ return true;
+}
+
+$('correctionBtn').onclick = async () => {
+ const g = active();
+ if (!g || g.status === 'final') { alert('Reopen for corrections first.'); return; }
+ const team = Number(prompt('Team: 1 = ' + g.home.name + ', 2 = ' + g.away.name)) - 1;
+ if (![0,1].includes(team)) return;
+ const mode = prompt('Enter STARTER to correct the starting goalie, GOALIE to reassign goalie stats, or MOVE or REMOVE for a borrowed player or guest.')?.trim().toUpperCase();
+ if (!['STARTER','GOALIE','MOVE','REMOVE'].includes(mode)) return;
+ const goalieCorrection = mode === 'STARTER' || mode === 'GOALIE';
+ const eligible = roster(g, team).filter(player => goalieCorrection
+  ? gameAttendance(g, team)[player.id] !== false
+  : ['borrow','guest'].includes(player.assignment));
+ const jersey = prompt('Enter jersey number:\n' + eligible.map(player => player.jersey + ' ' + player.name).join('\n'));
+ if (jersey === null) return;
+ const player = eligible.find(row => String(row.jersey) === jersey.trim());
+ if (!player) { alert('Player not found.'); return; }
+ try {
+  if (mode === 'STARTER') {
+   if (!correctStartingGoalie(g, team, player)) return;
+  } else if (mode === 'GOALIE') {
+   const first = Number(prompt('First quarter (1–4)'));
+   const last = Number(prompt('Last quarter (1–4)'));
+   if (![1,2,3,4].includes(first) || ![1,2,3,4].includes(last) || first > last) { alert('Invalid quarter range.'); return; }
+   if (!confirm('Reassign all saves and goals against in Q' + first + '–Q' + last + ' to ' + player.name + '? Scores will not change.')) return;
+   correctionGoalie(g, team, player.id, first, last);
+  } else {
+   if (!confirm(mode + ' ' + player.name + ' for this game only?')) return;
+   correctionRoster(g, team, player.id, mode === 'MOVE' ? 1 - team : null);
+  }
+  await persist();
+  render();
+  renderReview();
+  alert('Correction saved locally. Review summary and finalize again before syncing.');
+ } catch (error) { alert(error.message); }
+};
 
 // V21.4.5: additive, local-only backup restore.
 function validateBackup(data){
