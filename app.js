@@ -303,15 +303,46 @@ $('gameHistory').addEventListener('click',ev=>{
 });
 $('historyAttendanceCancel').onclick=()=>$('historyAttendanceDialog').close();
 
+function hasBorrowingConflict(g, side, player, pregame) {
+ const sameJersey = value => String(value ?? '').trim() !== '' && Number(value) === Number(player.jersey);
+ const team = side ? g.away : g.home;
+ const field = side ? 'away' : 'home';
+ if (pregame) return sameJersey($(field+'Goalie').value) || sameJersey($(field+'Captain').value);
+ if (sameJersey(team.goalie) || sameJersey(team.captain)) return true;
+ const matches = (id, jersey) => id ? id === player.id : sameJersey(jersey);
+ return events(g).some(e => Number(e.team) === side
+  ? (e.type === 'goal' && (matches(e.scorerId,e.scorer) || matches(e.assistId,e.assist))) ||
+    (e.type === 'penalty' && matches(e.playerId,e.player)) ||
+    (['save','goalie_change'].includes(e.type) && matches(e.goalieId,e.goalie))
+  : e.type === 'goal' && matches(e.goalieAgainstId,e.goalieAgainst));
+}
+
 async function v214Add(prefix,pre){
  const g=pre?pregameGame():active();if(!g||g.status==='final')return;
  const t=Number($(prefix+'Team').value),id=teamId(g,t),jersey=$(prefix+'Jersey').value.trim(),mode=$(prefix+'Mode').value;
  let name=$(prefix+'Name').value.trim(),goalie=$(prefix+'Goalie').checked,source=null;
  if(mode==='borrow'){source=Object.values(state.rosters).flat().find(r=>r.id===$(prefix+'Borrow').value);if(!source||source.teamId===id){alert('Choose a player from another team.');return}name=source.name;}
  if(!validJersey(jersey)||!name){alert('Enter jersey and player name.');return}
- const rs=roster(g,t);if(rs.some(r=>Number(r.jersey)===Number(jersey)||r.name.toLowerCase()===name.toLowerCase())||source&&[0,1].some(k=>roster(g,k).some(r=>r.id===source.id))){alert('Duplicate jersey, name or player already assigned to this game.');return}
+ const destination=roster(g,t);
+ if(destination.some(r=>Number(r.jersey)===Number(jersey)||r.name.toLowerCase()===name.toLowerCase()||r.id===source?.id)){
+  alert('This team already has that jersey number, name, or player.');return;
+ }
+ const opponent=1-t, opponentId=teamId(g,opponent);
+ const existing=source && roster(g,opponent).find(r=>r.id===source.id);
+ if(existing && hasBorrowingConflict(g,opponent,existing,pre)){
+  alert(pre
+   ? 'Change the original team’s starting goalie or captain before borrowing this player.'
+   : 'This player has recorded events or a starting goalie or captain assignment for the other team. Correct those assignments before borrowing.');
+  return;
+ }
  const player={id:source?source.id:uuid(),teamId:id,jersey,name,goalie,dirty:mode==='permanent',version:1,assignment:mode,originalTeam:source?.teamId||id};
  if(!g.rosterSnapshot)g.rosterSnapshot=Object.fromEntries([0,1].map(k=>[teamId(g,k),structuredClone(roster(g,k))]));
+ if(existing){
+  const attendance=gameAttendance(g,opponent);
+  g.rosterSnapshot[opponentId]=g.rosterSnapshot[opponentId].filter(r=>r.id!==player.id);
+  delete attendance[player.id];
+  if(!pre)g.rosterCorrection=true;
+ }
  gameAttendance(g,t)[player.id]=true;g.rosterSnapshot[id].push(player);
  if(mode==='permanent')(state.rosters[id]||(state.rosters[id]=[])).push({...player});
  if(pre){pregameDraft().rosterSnapshot=g.rosterSnapshot;pregameDraft().reviewed=false;await persist();renderPregameRosters();}else{g.version=(g.version||0)+1;g.metaDirty=true;await commit();renderRosters();}
