@@ -32,8 +32,8 @@ function validJersey(v,optional=false){return optional&&v===''||/^\d+$/.test(v)}
 function markMeta(g,action,before,after){auditLog(g,action,before,after)}
 function status(){const last=$('lastSync');if(last)last.textContent=state.lastSyncAt?'Last confirmed sync: '+new Date(state.lastSyncAt).toLocaleString():'No confirmed Google Sheets sync yet.';const count=state.games.reduce((n,g)=>n+(g.importHold?0:g.events.filter(e=>e.dirty).length+(g.metaDirty?1:0)),0);$('syncStatus').textContent=!navigator.onLine?`Offline · ${count} pending`:count?`${count} awaiting sync`:'Saved locally ✓';$('syncStatus').title='Local entries remain available offline'}
 function show(view){['score','setup','events','summary','history','review'].forEach(n=>{$(n+'View').classList.toggle('hidden',n!==view);(($(n+'Tab'))&&$(n+'Tab').classList.toggle('secondary',n!==view))});render()}
-function render(){const g=active();$('scoreView').querySelectorAll('button').forEach(b=>{if(['undoBtn','nextQ','prevQ'].includes(b.id))return});$('gameLabel').textContent=g?`${g.home.name} vs ${g.away.name}${g.scheduledStart?' · '+prettyTime(g.scheduledStart):''}`:'Create a game in Game Setup';$('quarterLabel').textContent=`Q${g?.quarter||1}`;$('quarterText').textContent=`Quarter ${g?.quarter||1}`;$('prevQ').disabled=!g||g.quarter===1;$('nextQ').disabled=!g||g.quarter===4;$('undoBtn').disabled=$('undoReviewBtn').disabled=!g||g.status==='final'||!events(g).length;$('gameStatus').textContent=g?.status==='final'?'Final':g?.status==='review'?'Pending review':'In progress';$('reviewBtn').disabled=!g;$('scoreNotes').disabled=!g;
-$('teamCards').innerHTML=g?[0,1].map(t=>{const team=t?g.away:g.home,tot=totals(g,t);return `<div class="team" style="--tc:${team.color}"><b>${escapeHTML(team.name)}</b><div class="score">${tot.goals}</div><button data-action="goal" data-team="${t}" ${g.status==='final'?'disabled':''}>+ Goal</button><small>ACTIVE GOALIE #${escapeHTML(currentGoalie(g,t)||'NOT SET')}</small><button class="secondary" data-action="change_goalie" data-team="${t}" ${g.status==='final'?'disabled':''}>Change Goalie</button><small>GOALIE SAVES</small><div class="stat">${tot.saves}</div><button class="secondary" data-action="save" data-team="${t}" ${g.status==='final'?'disabled':''}>+1 Save</button><small>Penalties: ${tot.penalties}</small><button class="secondary" data-action="penalty" data-team="${t}" ${g.status==='final'?'disabled':''}>+ Penalty</button></div>`}).join(''):'<p>Set up your first game to begin.</p>';
+function render(){const g=active();$('scoreView').querySelectorAll('button').forEach(b=>{if(['undoBtn','nextQ','prevQ'].includes(b.id))return});$('gameLabel').textContent=g?`${g.home.name} vs ${g.away.name}${g.scheduledStart?' · '+prettyTime(g.scheduledStart):''}`:'Create a game in Game Setup';$('quarterLabel').textContent=`Q${g?.quarter||1}`;$('quarterText').textContent=`Quarter ${g?.quarter||1}`;$('prevQ').disabled=!g||g.quarter===1;$('nextQ').disabled=!g||g.quarter===4;$('undoBtn').disabled=$('undoReviewBtn').disabled=!g||g.status==='final'||!events(g).length;$('gameStatus').textContent=g?.status==='final'?'Final':g?.status==='review'?'Pending review':'In progress';$('reviewBtn').disabled=!g;$('scoreNotes').disabled=!g;$('sharedPenalty').disabled=!g||g.status==='final';
+$('teamCards').innerHTML=g?[0,1].map(t=>{const team=t?g.away:g.home,tot=totals(g,t);return `<div class="team" style="--tc:${team.color}"><b>${escapeHTML(team.name)}</b><div class="score">${tot.goals}</div><button data-action="goal" data-team="${t}" ${g.status==='final'?'disabled':''}>+ Goal</button><small>ACTIVE GOALIE #${escapeHTML(currentGoalie(g,t)||'NOT SET')}</small><button class="secondary" data-action="change_goalie" data-team="${t}" ${g.status==='final'?'disabled':''}>Change Goalie</button><small>GOALIE SAVES</small><div class="stat">${tot.saves}</div><button class="secondary" data-action="save" data-team="${t}" ${g.status==='final'?'disabled':''}>+1 Save</button><small>Penalties: ${tot.penalties}</small></div>`}).join(''):'<p>Set up your first game to begin.</p>';
 $('quarterScores').innerHTML=[1,2,3,4].map(q=>`<div class="${g?.quarter===q?'active':''}"><small>Q${q}</small><br><b>${g?events(g).filter(e=>e.type==='goal'&&e.quarter===q&&e.team===0).length:0}–${g?events(g).filter(e=>e.type==='goal'&&e.quarter===q&&e.team===1).length:0}</b></div>`).join('');
 const visibleEvents=g?events(g).filter(e=>($('eventFilter').value==='all'||e.type===$('eventFilter').value)&&($('eventTeamFilter').value==='all'||e.team===Number($('eventTeamFilter').value))):[]; $('eventCount').textContent=g?`${visibleEvents.length} matching events of ${events(g).length} saved · showing newest 40`:'No active game'; $('eventList').innerHTML=g?visibleEvents.slice().reverse().slice(0,40).map(e=>`<div class="event"><div class="between"><span>${e.type==='goal'?'🥍 Goal':e.type==='save'?'🧤 Save':e.type==='goalie_change'?'🔁 Goalie change':'🚩 Penalty'} · ${escapeHTML((e.team?g.away:g.home).name)} · Q${e.quarter}${e.remaining!==null?' · '+escapeHTML(e.remaining):''}</span><div class="event-actions"><button type="button" class="secondary" data-edit="${e.id}" ${g.status==='final'?'disabled':''}>Edit</button><button type="button" class="secondary" data-delete="${e.id}" ${g.status==='final'?'disabled':''}>Remove</button></div></div><small>${e.type==='goal'?`#${escapeHTML(e.scorer)}${e.assist?' · Assist #'+escapeHTML(e.assist):' · Unassisted'} · ${e.goalType} · ${e.minute}'`:e.type==='penalty'?`#${escapeHTML(e.player)} · ${escapeHTML(e.infraction)} · ${e.duration||1} min · ${e.minute}'`:e.type==='goalie_change'?`New goalie #${escapeHTML(e.goalie)}`:`Goalie #${escapeHTML(e.goalie||'Unassigned')} save`}</small></div>`).join('')||'<small>No events yet.</small>':'<small>No active game.</small>';
 if($('liveSummary'))$('liveSummary').innerHTML=g?buildLiveSummary(g):'<small>Start a game to see summaries.</small>';
@@ -42,7 +42,54 @@ $('gameHistory').innerHTML=state.games.slice().reverse().map(g=>`<div class="eve
 async function commit(){await persist();render();if(navigator.onLine)sync().catch(()=>{})}
 function elapsedTime(){const raw=$('remainingSec').value.trim(),m=Number($('remainingMin').value),s=raw===''?0:Number(raw);if($('remainingMin').value===''||!Number.isInteger(m)||!Number.isInteger(s)||m<0||m>12||s<0||s>59||m*60+s>720)return null;const elapsed=720-(m*60+s);return {remaining:raw===''?String(m).padStart(2,'0')+':--':`${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`,secondsKnown:raw!=='',elapsed,minute:Math.max(1,Math.ceil(elapsed/60))}}
 function clockPreview(){const t=elapsedTime();$('clockHelp').textContent=t?`Elapsed: ${Math.floor(t.elapsed/60)}:${String(t.elapsed%60).padStart(2,'0')} · Scoring minute ${t.minute}'`:'Enter a valid time from 12:00 to 00:00'}
-function openEntry(type,team){pendingEntry={type,team};$('entryTitle').textContent=`${type==='goal'?'Goal':'Penalty'} · ${(team?active().away:active().home).name}`;$('goalFields').classList.toggle('hidden',type!=='goal');$('penaltyFields').classList.toggle('hidden',type!=='penalty');$('scorer').required=type==='goal';$('penPlayer').required=type==='penalty';$('remainingMin').value='';$('remainingSec').value='';$('scorer').value='';$('assist').value='';$('penPlayer').value='';$('goalType').value='EV';$('infraction').value='Slashing';$('penDuration').value='1';clockPreview();v19EntryPads();$('entryDialog').showModal()}
+function selectPenaltyTeam(side) {
+ const game = active();
+ if (!game || game.status === 'final' || pendingEntry?.type !== 'penalty') return;
+ if (pendingEntry.team !== side) $('penPlayer').value = '';
+ pendingEntry.team = side;
+ $('entryTitle').textContent = 'Penalty · ' + (side ? game.away : game.home).name;
+ $('entryDetails').disabled = false;
+ $('entryDetails').classList.remove('hidden');
+ ['penaltyHome','penaltyAway'].forEach((id,index) => {
+  $(id).setAttribute('aria-pressed', String(index === side));
+  $(id).classList.toggle('secondary', index !== side);
+ });
+ v19EntryPads();
+}
+
+function openEntry(type, team) {
+ const game = active();
+ if (!game || game.status === 'final') return;
+ const penalty = type === 'penalty';
+ pendingEntry = {type, team};
+ $('entryTitle').textContent = penalty ? 'Penalty' : 'Goal · ' + (team ? game.away : game.home).name;
+ $('penaltyTeamPicker').classList.toggle('hidden', !penalty);
+ $('entryDetails').disabled = penalty;
+ $('entryDetails').classList.toggle('hidden', penalty);
+ $('goalFields').classList.toggle('hidden', penalty);
+ $('penaltyFields').classList.toggle('hidden', !penalty);
+ $('scorer').required = !penalty;
+ $('penPlayer').required = penalty;
+ for (const id of ['remainingMin','remainingSec','scorer','assist','penPlayer']) $(id).value = '';
+ $('goalType').value = 'EV';
+ $('infraction').value = 'Slashing';
+ $('penDuration').value = '1';
+ clockPreview();
+ if (penalty) {
+  ['penaltyHome','penaltyAway'].forEach((id,index) => {
+   $(id).textContent = (index ? game.away : game.home).name;
+   $(id).setAttribute('aria-pressed','false');
+   $(id).classList.add('secondary');
+  });
+ } else {
+  v19EntryPads();
+ }
+ $('entryDialog').showModal();
+}
+
+$('sharedPenalty').onclick = () => openEntry('penalty', null);
+$('penaltyHome').onclick = () => selectPenaltyTeam(0);
+$('penaltyAway').onclick = () => selectPenaltyTeam(1);
 let changingTeam=null;
 function openGoalieChange(t){const g=active();changingTeam=t;$('goalieTitle').textContent=`Change goalie · ${(t?g.away:g.home).name} (currently #${currentGoalie(g,t)||'none'})`;$('newGoalieNumber').value='';$('goalieQuarter').value=String(g.quarter);$('goalieMin').value='';$('goalieSec').value='';$('goalieChangeMode').value='substitution';v19Pad('newGoalieNumber',t);$('goalieDialog').showModal()}
 $('cancelGoalie').onclick=()=>$('goalieDialog').close();
@@ -100,7 +147,7 @@ async function resyncSavedGame(gameId){
 }
 $('gameHistory').addEventListener('click',ev=>{const b=ev.target.closest('button[data-resync]');if(b)resyncSavedGame(b.dataset.resync)});
 $('scoreTab').onclick=()=>show('score');$('setupTab').onclick=()=>{show('setup');v19Pad('homeGoalie',0);v19Pad('awayGoalie',1);pregameStatus()};$('historyTab').onclick=()=>show('history');$('eventsTab').onclick=()=>show('events');$('summaryTab').onclick=()=>show('summary');$('summaryReviewBtn').onclick=()=>{$('reviewBtn').click()};$('teamCards').onclick=async ev=>{const b=ev.target.closest('button[data-action]');if(!b||!active()||active().status==='final')return;const team=Number(b.dataset.team);if(b.dataset.action==='save'){const goalie=currentGoalie(active(),team);if(!goalie){alert('Set an active goalie before recording saves.');return}if(!v19Require(active(),team,goalie,'Active goalie'))return;await addEvent({type:'save',team,goalie,remaining:null})}else if(b.dataset.action==='change_goalie')openGoalieChange(team);else openEntry(b.dataset.action,team)};
-$('entryForm').onsubmit=async ev=>{ev.preventDefault();const t=elapsedTime();if(!t){clockPreview();return}const e={...pendingEntry,...t};if(e.type==='goal'){e.scorer=$('scorer').value.trim();e.assist=$('assist').value.trim();e.goalType=$('goalType').value;e.goalieAgainst=currentGoalie(active(),1-e.team);if(!/^\d+$/.test(e.scorer)||e.assist&&!/^\d+$/.test(e.assist))return}else{e.player=$('penPlayer').value.trim();e.infraction=$('infraction').value;e.duration=Number($('penDuration').value);if(!/^\d+$/.test(e.player))return}if(e.type==='goal'){if(!v19Require(active(),e.team,e.scorer,'Scorer')||!v19Require(active(),e.team,e.assist,'Assist',true))return}else if(!v19Require(active(),e.team,e.player,'Penalized player'))return;$('entryDialog').close();await addEvent(e)};
+$('entryForm').onsubmit=async ev=>{ev.preventDefault();if(!active()||active().status==='final'||![0,1].includes(pendingEntry?.team))return;const t=elapsedTime();if(!t){clockPreview();return}const e={...pendingEntry,...t};if(e.type==='goal'){e.scorer=$('scorer').value.trim();e.assist=$('assist').value.trim();e.goalType=$('goalType').value;e.goalieAgainst=currentGoalie(active(),1-e.team);if(!/^\d+$/.test(e.scorer)||e.assist&&!/^\d+$/.test(e.assist))return}else{e.player=$('penPlayer').value.trim();e.infraction=$('infraction').value;e.duration=Number($('penDuration').value);if(!/^\d+$/.test(e.player))return}if(e.type==='goal'){if(!v19Require(active(),e.team,e.scorer,'Scorer')||!v19Require(active(),e.team,e.assist,'Assist',true))return}else if(!v19Require(active(),e.team,e.player,'Penalized player'))return;$('entryDialog').close();await addEvent(e)};
 $('infraction').onchange=()=>{
  if (['Dangerous Shot','Head Contact (Hit to Head)'].includes($('infraction').value)) {
   $('penDuration').value='2';
