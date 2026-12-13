@@ -119,7 +119,7 @@ function mergeServerRosters(rows){
   }
   return {added,updated,received:Array.isArray(rows)?rows.length:0};
 }
-async function sync(force=false){if(syncing){if(force)$('notice').textContent='Sync already running; please wait.';return}if(!navigator.onLine){if(force)$('notice').textContent='Offline: sync will resume when connected.';return}if(!state.syncUrl||!state.syncKey){if(force)$('notice').textContent='Enter and save the Apps Script URL and sync key first.';return}syncing=true;if(force)$('notice').textContent='Contacting Google Sheets…';try{if(!state.confirmedRosterIds)state.confirmedRosterIds=[];const rosterBatch=localRosterAdditions();const games=state.games.filter(g=>!g.importHold&&(g.metaDirty||g.events.some(e=>e.dirty)));if(!games.length){if(force)$('notice').textContent='No game to sync. Start or open a game first.';return}for(const g of games){const batch=g.events.filter(e=>e.dirty),snapshot=batch.map(e=>({id:e.id,version:e.version||0})),gameVersion=g.version||0;const payload={key:state.syncKey,game:{id:g.id,date:g.date,home:g.home,away:g.away,startingGoalieIds:[0,1].map(t=>playerId(g,t,startingGoalie(g,t))),quarter:g.quarter,status:g.status||'in_progress',verifiedHome:g.verifiedHome,verifiedAway:g.verifiedAway,finalizedAt:g.finalizedAt||'',audit:g.audit||[],scheduledStart:g.scheduledStart||'',actualStart:g.actualStart||'',referees:g.referees||[],gameNotes:g.gameNotes},events:batch,rosterUpdates:rosterBatch,attendance:g.attendance||{},gameRosters:g.rosterSnapshot||null,rosterCorrection:g.rosterCorrection===true,includeRosters:force};const response=await fetch(state.syncUrl,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(payload),redirect:'follow'});if(!response.ok)throw Error('HTTP '+response.status);const result=await response.json();if(!result.ok)throw Error(result.error||'Sync rejected');verifyNotesSync(payload,result);if(!Array.isArray(result.rosterConfirmed))throw Error('Apps Script is not V12.1 yet; roster confirmation missing. Update deployment first.');const confirmed=new Set(result.rosterConfirmed);for(const r of rosterBatch){if(!confirmed.has(r.id))throw Error('Player '+r.name+' was not confirmed in Rosters');if(!state.confirmedRosterIds.includes(r.id))state.confirmedRosterIds.push(r.id);const live=(state.rosters[r.teamId]||[]).find(x=>x.id===r.id);if(live)live.dirty=false}const sent=new Map(snapshot.map(e=>[e.id,e.version]));for(const e of g.events){if(sent.has(e.id)&&sent.get(e.id)===(e.version||0))e.dirty=false}if((g.version||0)===gameVersion)g.metaDirty=false;const rosterResult=mergeServerRosters(result.masterRosters);state.lastSyncAt=new Date().toISOString();await persist();if(force)$('notice').textContent='Server confirmed sync: '+rosterBatch.length+' player additions verified in Rosters; '+rosterResult.received+' master roster records received; '+rosterResult.updated+' existing players updated; '+rosterResult.added+' new players added.'}}catch(e){$('notice').textContent='Sync pending: '+e.message}finally{syncing=false;status()}}
+async function sync(force=false){if(syncing){if(force)$('notice').textContent='Sync already running; please wait.';return}if(!navigator.onLine){if(force)$('notice').textContent='Offline: sync will resume when connected.';return}if(!state.syncUrl||!state.syncKey){if(force)$('notice').textContent='Enter and save the Apps Script URL and sync key first.';return}syncing=true;if(force)$('notice').textContent='Contacting Google Sheets…';try{if(!state.confirmedRosterIds)state.confirmedRosterIds=[];const rosterBatch=localRosterAdditions();const games=state.games.filter(g=>!g.importHold&&(g.metaDirty||g.events.some(e=>e.dirty)));if(!games.length){if(force)$('notice').textContent='No game to sync. Start or open a game first.';return}for(const g of games){const batch=g.events.filter(e=>e.dirty),snapshot=batch.map(e=>({id:e.id,version:e.version||0})),gameVersion=g.version||0;const payload={key:state.syncKey,game:{id:g.id,date:g.date,home:g.home,away:g.away,startingGoalieIds:[0,1].map(t=>playerId(g,t,startingGoalie(g,t))),quarter:g.quarter,status:g.status||'in_progress',verifiedHome:g.verifiedHome,verifiedAway:g.verifiedAway,finalizedAt:g.finalizedAt||'',audit:g.audit||[],scheduledStart:g.scheduledStart||'',actualStart:g.actualStart||'',referees:g.referees||[],gameNotes:g.gameNotes,printGameNotes:g.printGameNotes},events:batch,rosterUpdates:rosterBatch,attendance:g.attendance||{},gameRosters:g.rosterSnapshot||null,rosterCorrection:g.rosterCorrection===true,includeRosters:force};const response=await fetch(state.syncUrl,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(payload),redirect:'follow'});if(!response.ok)throw Error('HTTP '+response.status);const result=await response.json();if(!result.ok)throw Error(result.error||'Sync rejected');verifyNotesSync(payload,result);if(!Array.isArray(result.rosterConfirmed))throw Error('Apps Script is not V12.1 yet; roster confirmation missing. Update deployment first.');const confirmed=new Set(result.rosterConfirmed);for(const r of rosterBatch){if(!confirmed.has(r.id))throw Error('Player '+r.name+' was not confirmed in Rosters');if(!state.confirmedRosterIds.includes(r.id))state.confirmedRosterIds.push(r.id);const live=(state.rosters[r.teamId]||[]).find(x=>x.id===r.id);if(live)live.dirty=false}const sent=new Map(snapshot.map(e=>[e.id,e.version]));for(const e of g.events){if(sent.has(e.id)&&sent.get(e.id)===(e.version||0))e.dirty=false}if((g.version||0)===gameVersion)g.metaDirty=false;const rosterResult=mergeServerRosters(result.masterRosters);state.lastSyncAt=new Date().toISOString();await persist();if(force)$('notice').textContent='Server confirmed sync: '+rosterBatch.length+' player additions verified in Rosters; '+rosterResult.received+' master roster records received; '+rosterResult.updated+' existing players updated; '+rosterResult.added+' new players added.'}}catch(e){$('notice').textContent='Sync pending: '+e.message}finally{syncing=false;status()}}
 // V18: explicitly restore one complete saved game, including previously synced events.
 // This never edits the local game or its sync/dirty flags. The server upserts by game/event ID.
 async function resyncSavedGame(gameId){
@@ -133,7 +133,7 @@ async function resyncSavedGame(gameId){
   const btn=document.querySelector('button[data-resync="'+CSS.escape(gameId)+'"]');
   if(btn){btn.disabled=true;btn.textContent='Resyncing…'}
   try{
-    const payload={key:state.syncKey,game:{id:g.id,date:g.date,home:g.home,away:g.away,startingGoalieIds:[0,1].map(t=>playerId(g,t,startingGoalie(g,t))),quarter:g.quarter,status:g.status||'in_progress',verifiedHome:g.verifiedHome,verifiedAway:g.verifiedAway,finalizedAt:g.finalizedAt||'',audit:g.audit||[],scheduledStart:g.scheduledStart||'',actualStart:g.actualStart||'',referees:g.referees||[],gameNotes:g.gameNotes},events:g.events,rosterUpdates:[],attendance:g.attendance||{},gameRosters:g.rosterSnapshot||null,rosterCorrection:g.rosterCorrection===true,includeRosters:false};
+    const payload={key:state.syncKey,game:{id:g.id,date:g.date,home:g.home,away:g.away,startingGoalieIds:[0,1].map(t=>playerId(g,t,startingGoalie(g,t))),quarter:g.quarter,status:g.status||'in_progress',verifiedHome:g.verifiedHome,verifiedAway:g.verifiedAway,finalizedAt:g.finalizedAt||'',audit:g.audit||[],scheduledStart:g.scheduledStart||'',actualStart:g.actualStart||'',referees:g.referees||[],gameNotes:g.gameNotes,printGameNotes:g.printGameNotes},events:g.events,rosterUpdates:[],attendance:g.attendance||{},gameRosters:g.rosterSnapshot||null,rosterCorrection:g.rosterCorrection===true,includeRosters:false};
     const response=await fetch(state.syncUrl,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(payload),redirect:'follow'});
     if(!response.ok)throw Error('HTTP '+response.status);
     const result=await response.json();
@@ -626,3 +626,51 @@ $('gameNotesDialog').addEventListener('cancel', event => {
  event.preventDefault();
  closeGameNotes();
 });
+
+$('downloadGames').onclick = async () => {
+ const button = $('downloadGames');
+ const notice = $('downloadGamesStatus');
+ if (syncing) { notice.textContent = 'Wait for the current sync or refresh to finish.'; return; }
+ if (!navigator.onLine || !state.syncUrl || !state.syncKey) {
+  notice.textContent = 'Connect to the internet and save the Google Sheets URL and sync key first.';
+  return;
+ }
+ syncing = true;
+ button.disabled = true;
+ notice.textContent = 'Downloading game history…';
+ try {
+  const response = await fetch(state.syncUrl, {
+   method: 'POST',
+   headers: {'Content-Type':'text/plain;charset=utf-8'},
+   body: JSON.stringify({key:state.syncKey,action:'readGames'}),
+   redirect: 'follow'
+  });
+  if (!response.ok) throw Error('HTTP ' + response.status);
+  const result = await response.json();
+  if (!result.ok || !Array.isArray(result.games)) {
+   throw Error(result.error === 'Invalid payload' ? 'Deploy the updated Code.gs to enable game downloads.' : result.error || 'Server did not return game history.');
+  }
+  if (!result.games.length) { notice.textContent = 'Google Sheets has no saved games yet.'; return; }
+  const incoming = validateBackup(result);
+  const existing = new Set(state.games.map(game => game.id));
+  const fresh = incoming.filter(game => !existing.has(game.id));
+  const usedEvents = new Set(state.games.flatMap(game => game.events.map(event => event.id)));
+  if (fresh.some(game => game.events.some(event => usedEvents.has(event.id)))) {
+   throw Error('A downloaded event conflicts with an existing game. No games were added.');
+  }
+  if (fresh.length) {
+   const previous = state.games;
+   state.games = [...previous,...fresh.map(game => ({...game,importHold:true,metaDirty:false}))];
+   try { await persist(); }
+   catch (error) { state.games = previous; throw error; }
+   render();
+  }
+  notice.textContent = fresh.length + ' downloaded for offline use · ' + (incoming.length - fresh.length) + ' already on this device.';
+ } catch (error) {
+  notice.textContent = 'Download failed: ' + error.message;
+ } finally {
+  syncing = false;
+  button.disabled = false;
+  status();
+ }
+};
