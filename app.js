@@ -48,8 +48,9 @@ function selectPenaltyTeam(side) {
  if (pendingEntry.team !== side) $('penPlayer').value = '';
  pendingEntry.team = side;
  $('entryTitle').textContent = 'Penalty · ' + (side ? game.away : game.home).name;
- $('entryDetails').disabled = false;
- $('entryDetails').classList.remove('hidden');
+ $('penaltyPlayerPicker').classList.remove('hidden');
+ $('penPlayer').required = true;
+ $('saveEntry').disabled = false;
  ['penaltyHome','penaltyAway'].forEach((id,index) => {
   $(id).setAttribute('aria-pressed', String(index === side));
   $(id).classList.toggle('secondary', index !== side);
@@ -64,12 +65,12 @@ function openEntry(type, team) {
  pendingEntry = {type, team};
  $('entryTitle').textContent = penalty ? 'Penalty' : 'Goal · ' + (team ? game.away : game.home).name;
  $('penaltyTeamPicker').classList.toggle('hidden', !penalty);
- $('entryDetails').disabled = penalty;
- $('entryDetails').classList.toggle('hidden', penalty);
+ $('penaltyPlayerPicker').classList.add('hidden');
+ $('saveEntry').disabled = penalty;
  $('goalFields').classList.toggle('hidden', penalty);
  $('penaltyFields').classList.toggle('hidden', !penalty);
  $('scorer').required = !penalty;
- $('penPlayer').required = penalty;
+ $('penPlayer').required = false;
  for (const id of ['remainingMin','remainingSec','scorer','assist','penPlayer']) $(id).value = '';
  $('goalType').value = 'EV';
  $('infraction').value = 'Slashing';
